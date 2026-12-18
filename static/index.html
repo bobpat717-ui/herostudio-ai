@@ -1,18 +1,314 @@
 <!DOCTYPE html>
 
-<html>
+<html lang="en">
 
 <head>
 
+<meta charset="UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
 <title>HeroStudio AI</title>
+
+<style>
+
+*{box-sizing:border-box}
+
+body{margin:0;background:#101014;color:#fff;font-family:Arial,sans-serif}
+
+header{padding:25px 18px;text-align:center;background:#19191f;border-bottom:1px solid #333}
+
+header h1{margin:0;color:#f5bd45;font-size:30px}
+
+header p{color:#aaa;margin-bottom:0}
+
+main{max-width:750px;margin:25px auto;padding:0 16px}
+
+.card{background:#1b1b23;padding:20px;border:1px solid #333;border-radius:14px;margin-bottom:18px}
+
+h2{font-size:19px;margin-top:0;color:#f5bd45}
+
+label{display:block;margin:15px 0 7px;font-weight:bold;font-size:14px}
+
+input,textarea,select{width:100%;padding:13px;background:#101014;border:1px solid #444;border-radius:8px;color:white;font-size:15px}
+
+textarea{min-height:160px;resize:vertical}
+
+button{width:100%;padding:15px;border:0;border-radius:9px;background:#eeb83e;color:#17120a;font-weight:bold;font-size:16px;margin-top:15px;cursor:pointer}
+
+button:disabled{opacity:.5}
+
+.secondary{background:#333;color:white}
+
+#status{white-space:pre-wrap;color:#ddd;line-height:1.5}
+
+#progress{height:9px;background:#333;border-radius:10px;overflow:hidden;margin-top:12px}
+
+#bar{height:100%;width:0;background:#eeb83e;transition:width .3s}
+
+a{color:#f5bd45}
+
+small{color:#aaa}
+
+</style>
 
 </head>
 
 <body>
 
-<h1>HeroStudio AI</h1>
+<header>
 
-<p>Your superhero documentary creator.</p>
+<h1>HERO STUDIO AI</h1>
+
+<p>Create superhero documentaries with AI</p>
+
+</header>
+
+<main>
+
+<div class="card">
+
+<h2>1. Reference Video</h2>
+
+<label>YouTube video link</label>
+
+<input id="youtube" placeholder="Paste your YouTube link here">
+
+<button class="secondary" onclick="analyze()">Analyze Reference</button>
+
+<p id="analysis"></p>
+
+</div>
+
+<div class="card">
+
+<h2>2. Your Documentary</h2>
+
+<label>Video title</label>
+
+<input id="title" value="My Superhero Documentary">
+
+<label>Your script</label>
+
+<textarea id="script" placeholder="Paste your complete documentary script here..."></textarea>
+
+<small>Use your own original script. At least 80 characters.</small>
+
+</div>
+
+<div class="card">
+
+<h2>3. Visual Settings</h2>
+
+<label>Visual style</label>
+
+<textarea id="visual">Cinematic comic-book illustration, dramatic lighting, dynamic composition, detailed superhero artwork</textarea>
+
+<label>Narrator voice</label>
+
+<select id="voice">
+
+<option value="en-US-GuyNeural">American Male</option>
+
+<option value="en-US-JennyNeural">American Female</option>
+
+<option value="en-GB-RyanNeural">British Male</option>
+
+<option value="en-GB-SoniaNeural">British Female</option>
+
+</select>
+
+<label>Number of scenes</label>
+
+<select id="scenes">
+
+<option value="4">4 scenes</option>
+
+<option value="6">6 scenes</option>
+
+<option value="8" selected>8 scenes</option>
+
+<option value="10">10 scenes</option>
+
+<option value="12">12 scenes</option>
+
+</select>
+
+</div>
+
+<div class="card">
+
+<h2>4. Generate Your Video</h2>
+
+<button id="generate" onclick="generate()">GENERATE VIDEO</button>
+
+<div id="status">Waiting for your script...</div>
+
+<div id="progress"><div id="bar"></div></div>
+
+<p id="download"></p>
+
+</div>
+
+</main>
+
+<script>
+
+let currentJob = null;
+
+let poller = null;
+
+async function analyze(){
+
+ const url=document.getElementById("youtube").value.trim();
+
+ const output=document.getElementById("analysis");
+
+ if(!url){output.textContent="Paste a YouTube link first.";return;}
+
+ output.textContent="Checking video...";
+
+ try{
+
+  const r=await fetch("/api/analyze",{
+
+   method:"POST",
+
+   headers:{"Content-Type":"application/json"},
+
+   body:JSON.stringify({url})
+
+  });
+
+  const d=await r.json();
+
+  output.textContent=d.message || "Reference checked.";
+
+ }catch(e){
+
+  output.textContent="Could not analyze the link. You can still paste your own script.";
+
+ }
+
+}
+
+async function generate(){
+
+ const script=document.getElementById("script").value.trim();
+
+ if(script.length<80){
+
+  alert("Please paste a script with at least 80 characters.");
+
+  return;
+
+ }
+
+ const button=document.getElementById("generate");
+
+ const status=document.getElementById("status");
+
+ const download=document.getElementById("download");
+
+ button.disabled=true;
+
+ download.innerHTML="";
+
+ status.textContent="Sending your project...";
+
+ document.getElementById("bar").style.width="0%";
+
+ try{
+
+  const r=await fetch("/api/generate",{
+
+   method:"POST",
+
+   headers:{"Content-Type":"application/json"},
+
+   body:JSON.stringify({
+
+    title:document.getElementById("title").value,
+
+    script:script,
+
+    reference_url:document.getElementById("youtube").value,
+
+    visual_direction:document.getElementById("visual").value,
+
+    voice:document.getElementById("voice").value,
+
+    scenes:Number(document.getElementById("scenes").value)
+
+   })
+
+  });
+
+  const d=await r.json();
+
+  if(!r.ok) throw new Error(d.detail || "Could not start generation.");
+
+  currentJob=d.job_id;
+
+  status.textContent="Your video is queued...";
+
+  poller=setInterval(checkStatus,4000);
+
+  checkStatus();
+
+ }catch(e){
+
+  status.textContent="Error: "+e.message;
+
+  button.disabled=false;
+
+ }
+
+}
+
+async function checkStatus(){
+
+ try{
+
+  const r=await fetch("/api/status/"+currentJob);
+
+  const d=await r.json();
+
+  document.getElementById("status").textContent=d.message || d.status;
+
+  document.getElementById("bar").style.width=(d.progress || 0)+"%";
+
+  if(d.status==="done"){
+
+   clearInterval(poller);
+
+   document.getElementById("download").innerHTML=
+
+    '<a href="'+d.download+'" download>DOWNLOAD YOUR MP4 VIDEO</a>';
+
+   document.getElementById("generate").disabled=false;
+
+  }
+
+  if(d.status==="error"){
+
+   clearInterval(poller);
+
+   document.getElementById("status").textContent="Generation failed: "+d.message;
+
+   document.getElementById("generate").disabled=false;
+
+  }
+
+ }catch(e){
+
+  document.getElementById("status").textContent="Checking video status...";
+
+ }
+
+}
+
+</script>
 
 </body>
 
