@@ -164,7 +164,13 @@ async function analyze(){
 
  const output=document.getElementById("analysis");
 
- if(!url){output.textContent="Paste a YouTube link first.";return;}
+ if(!url){
+
+  output.textContent="Paste a YouTube link first.";
+
+  return;
+
+ }
 
  output.textContent="Checking video...";
 
@@ -218,6 +224,8 @@ async function generate(){
 
  document.getElementById("bar").style.width="0%";
 
+ if(poller) clearInterval(poller);
+
  try{
 
   const r=await fetch("/api/generate",{
@@ -246,7 +254,11 @@ async function generate(){
 
   const d=await r.json();
 
-  if(!r.ok) throw new Error(d.detail || "Could not start generation.");
+  if(!r.ok){
+
+   throw new Error(d.detail || "Could not start generation.");
+
+  }
 
   currentJob=d.job_id;
 
@@ -272,29 +284,49 @@ async function checkStatus(){
 
   const r=await fetch("/api/status/"+currentJob);
 
+  if(!r.ok){
+
+   throw new Error("Could not check video status.");
+
+  }
+
   const d=await r.json();
 
   document.getElementById("status").textContent=d.message || d.status;
 
   document.getElementById("bar").style.width=(d.progress || 0)+"%";
 
-  if(d.status==="done"){
+  if(d.status==="completed"){
 
    clearInterval(poller);
 
-   document.getElementById("download").innerHTML=
+   const link=document.createElement("a");
 
-    '<a href="'+d.download+'" download>DOWNLOAD YOUR MP4 VIDEO</a>';
+   link.href=d.download_url;
+
+   link.download="";
+
+   link.textContent="DOWNLOAD YOUR MP4 VIDEO";
+
+   const download=document.getElementById("download");
+
+   download.innerHTML="";
+
+   download.appendChild(link);
+
+   document.getElementById("status").textContent="Your video is ready!";
 
    document.getElementById("generate").disabled=false;
 
   }
 
-  if(d.status==="error"){
+  if(d.status==="failed"){
 
    clearInterval(poller);
 
-   document.getElementById("status").textContent="Generation failed: "+d.message;
+   document.getElementById("status").textContent=
+
+    "Generation failed: "+(d.error || d.message || "Unknown error");
 
    document.getElementById("generate").disabled=false;
 
@@ -302,7 +334,9 @@ async function checkStatus(){
 
  }catch(e){
 
-  document.getElementById("status").textContent="Checking video status...";
+  document.getElementById("status").textContent=
+
+   "Checking video status... "+e.message;
 
  }
 
